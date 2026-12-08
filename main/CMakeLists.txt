@@ -1,3 +1,27 @@
+set(HALPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../deps/halpp/src")
+
+set(HALPP_SRCS
+    "${HALPP_DIR}/halpp/audio/es8311.cpp"
+    "${HALPP_DIR}/halpp/audio/i2s_master.cpp"
+    "${HALPP_DIR}/halpp/audio/mixer.cpp"
+    "${HALPP_DIR}/halpp/audio/speaker.cpp"
+    "${HALPP_DIR}/halpp/battery/battery.cpp"
+    "${HALPP_DIR}/halpp/display/backlight.cpp"
+    "${HALPP_DIR}/halpp/display/display.cpp"
+    "${HALPP_DIR}/halpp/display/generic_display.cpp"
+    "${HALPP_DIR}/halpp/display/i2c_init.cpp"
+    "${HALPP_DIR}/halpp/display/touch.cpp"
+    "${HALPP_DIR}/halpp/display/vendors/st77916.cpp"
+    "${HALPP_DIR}/halpp/exio/exio.cpp"
+    "${HALPP_DIR}/halpp/gpio/debounced_input.cpp"
+    "${HALPP_DIR}/halpp/i2c/i2c_device.cpp"
+    "${HALPP_DIR}/halpp/i2c/i2c_master.cpp"
+    "${HALPP_DIR}/halpp/ledc/channel.cpp"
+    "${HALPP_DIR}/halpp/ledc/timer.cpp"
+    "${HALPP_DIR}/halpp/rtc/pcf85063.cpp"
+    "${HALPP_DIR}/halpp/system/power_management.cpp"
+)
+
 file(GLOB_RECURSE HAL_SRCS
     hal/*.cpp
 )
@@ -10,11 +34,38 @@ file(GLOB_RECURSE UI_SRCS
     ui/*.c
 )
 
-idf_component_register(SRCS "main.cpp" ${HAL_SRCS} ${SETTINGS_SRCS} ${UI_SRCS}
-    INCLUDE_DIRS "." "ui" "hal" "settings"
-    REQUIRES spi_flash fatfs esp_wifi json esp_lcd driver nvs_flash esp_timer esp_adc usb usb_host_msc sanotts
+idf_component_register(SRCS "main.cpp" ${HALPP_SRCS} ${HAL_SRCS} ${SETTINGS_SRCS} ${UI_SRCS}
+    INCLUDE_DIRS "." "ui" "hal" "settings" "${HALPP_DIR}"
+    REQUIRES
+        espbase
+        gmf_audio
+        esp_audio_render
+        spi_flash
+        fatfs
+        esp_lcd
+        esp_lcd_st77916
+        esp_io_expander_tca9554
+        esp_lcd_touch_cst816s
+        esp_driver_ledc
+        esp_driver_i2s
+        esp_driver_i2c
+        esp_driver_gpio
+        driver
+        nvs_flash
+        esp_timer
+        esp_adc
+        usb
+        usb_host_msc
+        sanotts
     EMBED_FILES assets/coin16.wav assets/error.wav assets/usb_connected.wav assets/usb_disconnected.wav
     LDFRAGMENTS "linker.lf"
+)
+
+# Prevent Xtensa l32r "literal placed after use" linker errors on IRAM_ATTR template COMDAT ISRs
+set_source_files_properties(
+    "${HALPP_DIR}/halpp/display/touch.cpp"
+    "${HALPP_DIR}/halpp/gpio/debounced_input.cpp"
+    PROPERTIES COMPILE_OPTIONS "-mtext-section-literals"
 )
                     
 

@@ -6,33 +6,47 @@
  */
 
 #include <cstdint>
-#include "hal/hal_185c.h"
+#include <cstdlib>
+#include <format>
+#include <optional>
+#include <string>
+#include "espbase/esp_result.hpp"
+#include "espbase/main_loop.hpp"
+#include "espbase/main_loop_task.hpp"
+#include "hal/audio_system.hpp"
+#include "halpp/battery/battery.hpp"
+#include "halpp/config.hpp"
+#include "halpp/display/display.hpp"
+#include "halpp/display/touch.hpp"
+#include "halpp/exio/exio.hpp"
+#include "halpp/gpio/debounced_input.hpp"
+#include "halpp/rtc/pcf85063.hpp"
+#include "halpp/system/power_management.hpp"
 #include "settings/settings.hpp"
 #include "sdkconfig.h"
 #include "flatsphere_sanotts.h"
 #include <lvgl.h>
 #include "ui/ui.h"
 #include "esp_random.h"
-#include "esp_check.h"
 #include "esp_log.h"
 #include "sys/time.h"
 #include "time.h"
 #include "timezone.h"
-#include <format>
 
 static const char* TAG = "MAIN";
 static bool speech_available = false;
 
 static void speak(const char* text)
 {
-    if (!speech_available) return;
+    if (!speech_available)
+        return;
     if (!flatsphere_sanotts_say(text))
         ESP_LOGW(TAG, "Speech unavailable, too long, or queue full; announcement skipped");
 }
 
+#define CLOCK_UPDATE_INTERVAL (1000)
 #define BATTERY_UPDATE_INTERVAL (5 * 1000)
 #define TIME_ADJUSTMENT_INTERVAL (60 * 1000)
-#define DIM_TIMEOUT (30 * 1000)
 static const char* week_day_names[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
 #define GREETING_NUM 8
 #if CONFIG_FLATSPHERE_TTS_LANG_UK
@@ -66,22 +80,50 @@ static const char* ua_hour_ordinal(int h);
 static const char* ua_percent(int n);
 #endif
 
-using namespace HAL;
-using namespace SETTINGS;
+static flatsphere::Settings settings;
+static halpp::gpio::DebouncedInput home_button{halpp::config::System::PIN_BOOT};
+static int tts_stream_id = -1;
 
-Settings settings;
-Hal185C hal(&settings);
+static MainLoopTask<void> clock_task;
+static MainLoopTask<void> battery_task;
+static MainLoopTask<void> rtc_sync_task;
 
-static esp_timer_handle_t rtc_timer;
-static uint32_t last_timeinfo_update;
-static uint32_t last_battery_update;
-static uint32_t last_touch;
-static bool dim_active = false;
+static std::optional<halpp::ScopedPowerDisable> settings_power_lock;
+static std::string last_week_day;
 // Timezone management
 static uint8_t current_timezone_index = TIMEZONE_DEFAULT_INDEX;
 
-extern const uint8_t coin16_wav_start[] asm("_binary_coin16_wav_start");
-extern const uint8_t coin16_wav_end[] asm("_binary_coin16_wav_end");
+static void play_button_sound(void)
+{
+    audio_system.mixer().play_tone(1023.0f, 50, 0.25f);
+}
+
+static void apply_sleep_state_on_main_loop(void* arg)
+{
+    const bool sleeping = arg != nullptr;
+    auto& display = halpp::Display::instance();
+    display.set_idle_mode(sleeping).log_error(TAG, sleeping ? "idle on" : "idle off");
+    display.invert(!sleeping).log_error(TAG, sleeping ? "invert off" : "invert on");
+    halpp::Display::Guard lock;
+    if (sleeping)
+    {
+        lv_obj_add_flag(ui_BatteryBar, LV_OBJ_FLAG_HIDDEN);
+    }
+    else
+    {
+        lv_obj_clear_flag(ui_BatteryBar, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void on_power_sleep_changed(bool sleeping)
+{
+    main_loop.push_func(apply_sleep_state_on_main_loop, sleeping ? reinterpret_cast<void*>(1) : nullptr);
+}
+
+static void on_screen_touched(void)
+{
+    halpp::wake_up_screen();
+}
 
 void show_controls(void)
 {
@@ -102,7 +144,13 @@ void hide_controls(void)
 static void read_battery_level(void)
 {
     static uint8_t last_level = 0;
-    uint8_t level = hal.battery()->get_level();
+    auto level_res = halpp::Battery::default_instance().read_level();
+    if (!level_res)
+    {
+        EspError(level_res).log(TAG, "Failed to read battery level");
+        return;
+    }
+    uint8_t level = *level_res;
     lv_color_t color;
     // set color according to level
     if (level > 80)
@@ -121,9 +169,12 @@ static void read_battery_level(void)
     {
         color = lv_color_hex(0xFF2600);
     }
-    lv_obj_set_style_bg_color(ui_BatteryBar, color, LV_PART_INDICATOR | LV_STATE_DEFAULT);
-    lv_bar_set_value(ui_BatteryBar, level, LV_ANIM_OFF);
-    if (abs(level - last_level) > 1)
+    {
+        halpp::Display::Guard lock;
+        lv_obj_set_style_bg_color(ui_BatteryBar, color, LV_PART_INDICATOR);
+        lv_bar_set_value(ui_BatteryBar, level, LV_ANIM_OFF);
+    }
+    if (std::abs(static_cast<int>(level) - static_cast<int>(last_level)) > 1)
     {
         last_level = level;
 #if CONFIG_FLATSPHERE_TTS_LANG_UK
@@ -136,17 +187,21 @@ static void read_battery_level(void)
     }
 }
 
-static void read_rtc_time(void* callback)
+static void read_rtc_time(void (*callback)(void))
 {
-    struct tm timeinfo;
-    hal.rtc()->read_datetime(&timeinfo);
+    struct tm timeinfo{};
+    if (EspError err = halpp::Pcf85063A::default_instance().read_datetime(&timeinfo))
+    {
+        err.log(TAG, "Failed to read RTC datetime");
+        return;
+    }
     struct timeval timeval = {
         .tv_sec = mktime(&timeinfo),
         .tv_usec = 0};
     settimeofday(&timeval, NULL);
     if (callback != NULL)
     {
-        ((void (*)(void))callback)();
+        callback();
     }
 
     ESP_LOGI(TAG, "read_rtc_time: %04d-%02d-%02d %02d:%02d:%02d", timeinfo.tm_year + 1900, timeinfo.tm_mon + 1, timeinfo.tm_mday, timeinfo.tm_hour, timeinfo.tm_min, timeinfo.tm_sec);
@@ -154,9 +209,9 @@ static void read_rtc_time(void* callback)
 
 extern "C" void ui_load_datetime_from_rtc(struct tm* timeinfo)
 {
-    if (hal.rtc()->read_datetime(timeinfo) != ESP_OK)
+    if (EspError err = halpp::Pcf85063A::default_instance().read_datetime(timeinfo))
     {
-        ESP_LOGE(TAG, "Failed to read datetime");
+        err.log(TAG, "Failed to read datetime");
         return;
     }
     ESP_LOGI(TAG, "read_rtc_datetime: %04d-%02d-%02d %02d:%02d:%02d", timeinfo->tm_year + 1900, timeinfo->tm_mon + 1, timeinfo->tm_mday, timeinfo->tm_hour, timeinfo->tm_min, timeinfo->tm_sec);
@@ -165,35 +220,35 @@ extern "C" void ui_load_datetime_from_rtc(struct tm* timeinfo)
 // C-linkage helper function for UI event handlers
 extern "C" void ui_save_time_to_rtc(int hour, int minute)
 {
-    struct tm timeinfo = {
-        .tm_sec = 0,
-        .tm_min = minute,
-        .tm_hour = hour};
+    struct tm timeinfo{};
+    timeinfo.tm_sec = 0;
+    timeinfo.tm_min = minute;
+    timeinfo.tm_hour = hour;
 
     ESP_LOGI(TAG, "Saving time to RTC: %02d:%02d:00", hour, minute);
-    if (hal.rtc()->set_time(&timeinfo) != ESP_OK)
+    if (EspError err = halpp::Pcf85063A::default_instance().set_time(&timeinfo))
     {
-        ESP_LOGE(TAG, "Failed to set time");
+        err.log(TAG, "Failed to set time");
         return;
     }
-    hal.playButtonSound();
+    play_button_sound();
     // set system time from RTC
     read_rtc_time(NULL);
 }
 
 extern "C" void ui_save_date_to_rtc(int day, int month, int year)
 {
-    struct tm timeinfo = {
-        .tm_mday = day,
-        .tm_mon = month - 1,
-        .tm_year = year - 1900,
-    };
-    if (hal.rtc()->set_date(&timeinfo) != ESP_OK)
+    struct tm timeinfo{};
+    timeinfo.tm_mday = day;
+    timeinfo.tm_mon = month - 1;
+    timeinfo.tm_year = year - 1900;
+
+    if (EspError err = halpp::Pcf85063A::default_instance().set_date(&timeinfo))
     {
-        ESP_LOGE(TAG, "Failed to set date");
+        err.log(TAG, "Failed to set date");
         return;
     }
-    hal.playButtonSound();
+    play_button_sound();
     ESP_LOGI(TAG, "Saving date to RTC: %04d-%02d-%02d", year, month, day);
     // set system time from RTC
     read_rtc_time(NULL);
@@ -201,7 +256,7 @@ extern "C" void ui_save_date_to_rtc(int day, int month, int year)
 
 extern "C" void ui_reset_last_touch(void)
 {
-    last_touch = millis();
+    on_screen_touched();
 }
 
 /**
@@ -209,7 +264,7 @@ extern "C" void ui_reset_last_touch(void)
  * @param index Timezone index (0 to TIMEZONE_COUNT-1)
  * @return ESP_OK on success
  */
-esp_err_t set_timezone(uint8_t index)
+static EspResult<> set_timezone(uint8_t index)
 {
     if (index >= timezone_get_count())
     {
@@ -304,9 +359,10 @@ extern "C" bool ui_is_dst_active(void)
  */
 extern "C" void ui_set_timezone(uint8_t index)
 {
-    if (set_timezone(index) == ESP_OK)
+    if (set_timezone(index))
     {
-        hal.playButtonSound();
+        settings.set_timezone(index).log_error(TAG, "save timezone");
+        play_button_sound();
         // Update display with new timezone
         read_rtc_time(NULL);
     }
@@ -329,7 +385,11 @@ extern "C" void ui_open_settings(void)
 
 static int on_sano_samples(const int16_t* samples, size_t size, void*)
 {
-    return hal.speaker()->playRawBlocking(1, samples, size, 22050) ? 0 : 1;
+    if (tts_stream_id < 0 || !samples || size == 0)
+    {
+        return 1;
+    }
+    return audio_system.mixer().write_chunk(tts_stream_id, samples, size) == size ? 0 : 1;
 }
 
 #if CONFIG_FLATSPHERE_TTS_LANG_UK
@@ -337,41 +397,49 @@ static int on_sano_samples(const int16_t* samples, size_t size, void*)
 static const char* ua_number_fem(int n)
 {
     static const char* ones[] = {"", "одна", "дві", "три", "чотири", "п'ять", "шість", "сім", "вісім", "дев'ять"};
-    static const char* teens[] = {"десять", "одинадцять", "дванадцять", "тринадцять", "чотирнадцять",
-                                  "п'ятнадцять", "шістнадцять", "сімнадцять", "вісімнадцять", "дев'ятнадцять"};
+    static const char* teens[] = {"десять", "одинадцять", "дванадцять", "тринадцять", "чотирнадцять", "п'ятнадцять", "шістнадцять", "сімнадцять", "вісімнадцять", "дев'ятнадцять"};
     static const char* tens[] = {"", "", "двадцять", "тридцять", "сорок", "п'ятдесят"};
     static char buf[2][32];
     static int flip = 0;
     char* out = buf[flip ^= 1];
-    if (n < 10) snprintf(out, 32, "%s", ones[n]);
-    else if (n < 20) snprintf(out, 32, "%s", teens[n - 10]);
-    else if (n % 10 == 0) snprintf(out, 32, "%s", tens[n / 10]);
-    else snprintf(out, 32, "%s %s", tens[n / 10], ones[n % 10]);
+    if (n < 10)
+        snprintf(out, 32, "%s", ones[n]);
+    else if (n < 20)
+        snprintf(out, 32, "%s", teens[n - 10]);
+    else if (n % 10 == 0)
+        snprintf(out, 32, "%s", tens[n / 10]);
+    else
+        snprintf(out, 32, "%s %s", tens[n / 10], ones[n % 10]);
     return out;
 }
 static const char* ua_minutes_form(int n)
 {
     int m = n % 100;
-    if (m >= 11 && m <= 14) return "хвилин";
+    if (m >= 11 && m <= 14)
+        return "хвилин";
     int r = n % 10;
-    if (r == 1) return "хвилина";
-    if (r >= 2 && r <= 4) return "хвилини";
+    if (r == 1)
+        return "хвилина";
+    if (r >= 2 && r <= 4)
+        return "хвилини";
     return "хвилин";
 }
 // Clock hours are ordinal feminine: "дев'ята година", not "дев'ять годин".
 static const char* ua_hour_ordinal(int h)
 {
-    static const char* names[] = {"перша", "друга", "третя", "четверта", "п'ята", "шоста",
-                                  "сьома", "восьма", "дев'ята", "десята", "одинадцята", "дванадцята"};
+    static const char* names[] = {"перша", "друга", "третя", "четверта", "п'ята", "шоста", "сьома", "восьма", "дев'ята", "десята", "одинадцята", "дванадцята"};
     return (h >= 1 && h <= 12) ? names[h - 1] : "";
 }
 static const char* ua_percent(int n)
 {
     int m = n % 100;
-    if (m >= 11 && m <= 14) return "відсотків";
+    if (m >= 11 && m <= 14)
+        return "відсотків";
     int r = n % 10;
-    if (r == 1) return "відсоток";
-    if (r >= 2 && r <= 4) return "відсотки";
+    if (r == 1)
+        return "відсоток";
+    if (r >= 2 && r <= 4)
+        return "відсотки";
     return "відсотків";
 }
 #endif
@@ -451,95 +519,41 @@ static void say_time(struct tm* timeinfo)
     speak(time_str.c_str());
 }
 
-esp_err_t setup()
+static void on_home_button_pressed(void*)
 {
-    if (!settings.init())
+    on_screen_touched();
+    play_button_sound();
+    halpp::Display::Guard lock;
+    if (lv_scr_act() == ui_WatchFace)
     {
-        ESP_LOGE(TAG, "Failed to initialize settings");
-        return ESP_FAIL;
+        ui_open_settings();
     }
-    // Init hal
-    hal.init();
-    hal.display()->set_backlight(settings.getNumber("system", "brightness"));
-    // Initialize timezone
-    set_timezone(settings.getNumber("system", "timezone"));
-
-#if 0
-    ESP_RETURN_ON_ERROR(hal.mic()->begin(), TAG, "Failed to start mic");
-#endif
-    ESP_RETURN_ON_ERROR(hal.speaker()->begin(), TAG, "Failed to start speaker");
-    hal.speaker()->reserveChannel(1);
-    // hal.speaker()->setVolume(settings.getNumber("system", "volume"));
-    hal.speaker()->setVolume(255);
-    hal.speaker()->setAllChannelVolume(255);
-    // A speech failure must not prevent the clock UI from starting.
-    speech_available = flatsphere_sanotts_init(on_sano_samples, nullptr) == ESP_OK;
-    if (!speech_available)
+    else
     {
-        ESP_LOGE(TAG, "Speech unavailable; continuing with clock UI");
+        _ui_screen_change(&ui_WatchFace, LV_SCR_LOAD_ANIM_MOVE_TOP, 250, 0, &ui_WatchFace_screen_init);
     }
-    if (settings.getBool("system", "boot_sound"))
-    {
-        int greeting_index = esp_random() % GREETING_NUM;
-        speak(greetings[greeting_index]);
-        // or play wav
-        // hal.speaker()->playWav(coin16_wav_start, coin16_wav_end - coin16_wav_start);
-    }
-    // init LVGL UI
-    ui_init();
-    // hide controls before we have correct time
-    hide_controls();
-    // init time from rtc
-    read_rtc_time((void*)show_controls);
-    // set rtc_timer for 60 sec for time adjustment
-    {
-        esp_timer_create_args_t esp_timer_args = {
-            .callback = read_rtc_time,
-            .arg = NULL,
-            .dispatch_method = ESP_TIMER_TASK,
-            .name = "read_rtc_time"};
-        ESP_RETURN_ON_ERROR(esp_timer_create(&esp_timer_args, &rtc_timer), TAG, "Failed to create rtc_timer");
-        ESP_RETURN_ON_ERROR(esp_timer_start_periodic(rtc_timer, TIME_ADJUSTMENT_INTERVAL * 1000), TAG, "Failed to start periodic rtc_timer");
-    }
-    // set volume for keyboard sound channel
-    hal.speaker()->setChannelVolume(0, 70);
-    // init battery level
-    read_battery_level();
-    return ESP_OK;
 }
 
-extern "C" void app_main(void)
+static void on_home_button_changed(bool level, void*)
 {
-    ESP_ERROR_CHECK(setup());
-    std::string last_week_day = "";
-    ui_reset_last_touch();
-    while (1)
+    // Active-low BOOT button: falling edge (level == false) means pressed.
+    if (!level)
     {
-        hal.display()->lvgl_timer_handler();
+        main_loop.push_func(on_home_button_pressed);
+    }
+}
 
-        if (hal.home_button()->is_pressed())
-        {
-            hal.playButtonSound();
-            if (lv_scr_act() == ui_WatchFace)
-            {
-                ui_open_settings();
-            }
-            else
-            {
-                _ui_screen_change(&ui_WatchFace, LV_SCR_LOAD_ANIM_MOVE_TOP, 250, 0, &ui_WatchFace_screen_init);
-            }
-        }
-        uint32_t now = millis();
-        // one sec elapsed?
-        if (now - last_timeinfo_update >= 1000)
-        {
-            time_t now_time;
-            time(&now_time);
-            struct tm cur;
-            localtime_r(&now_time, &cur);
-#if 0
-            ESP_LOGI(TAG, "battery voltage: %.2fV (%d%%)", hal.battery()->get_voltage(), hal.battery()->get_level());
-#endif
+static std::optional<uint32_t> clock_task_step(MainLoopTask<void>&)
+{
+    time_t now_time;
+    time(&now_time);
+    struct tm cur;
+    localtime_r(&now_time, &cur);
+
+    bool on_watch_face = false;
+    {
+        halpp::Display::Guard lock;
+
             int16_t angle = (cur.tm_sec) * 3600 / 60;
             lv_img_set_angle(ui_ImageArmSecond, angle);
             angle = (angle + (cur.tm_min * 3600)) / 60;
@@ -547,7 +561,6 @@ extern "C" void app_main(void)
             angle = (angle + (cur.tm_hour * 3600)) / 12;
             lv_img_set_angle(ui_ImageArmHour, angle);
 
-            last_timeinfo_update = now;
             // update week/month day
             std::string week_day = std::format("{} {:02d}", week_day_names[cur.tm_wday], cur.tm_mday);
             if (week_day != last_week_day)
@@ -555,40 +568,174 @@ extern "C" void app_main(void)
                 lv_label_set_text(ui_LabelDay, week_day.c_str());
                 last_week_day = week_day;
                 // set color of ui_LabelDay to red
-                lv_obj_set_style_text_color(ui_LabelDay, lv_color_hex((cur.tm_wday == 0 || cur.tm_wday == 6) ? 0xFF0000 : 0x000000), LV_PART_MAIN | LV_STATE_DEFAULT);
+                lv_obj_set_style_text_color(ui_LabelDay, lv_color_hex((cur.tm_wday == 0 || cur.tm_wday == 6) ? 0xFF0000 : 0x000000), LV_PART_MAIN);
             }
-            if ((lv_scr_act() == ui_WatchFace) && (cur.tm_sec == 0
-                                                   // && cur.tm_min == 0)
-                                                   ))
+            on_watch_face = (lv_scr_act() == ui_WatchFace);
+        }
+
+            if (on_watch_face && (cur.tm_sec == 0))
             {
                 say_time(&cur);
             }
-        }
-        // battery level update
-        if (now - last_battery_update >= BATTERY_UPDATE_INTERVAL)
-        {
-            read_battery_level();
-            last_battery_update = now;
-        }
-        // dim timeout
-        bool new_dim_active = now - last_touch >= DIM_TIMEOUT;
-        if (dim_active != new_dim_active)
-        {
-            dim_active = new_dim_active && (lv_scr_act() == ui_WatchFace);
-            if (dim_active)
+
+        // Prevent dimming while settings screens are open
+            if (!on_watch_face)
             {
-                hal.display()->set_backlight(20);
-                hal.display()->panel_idle(true);
-                hal.display()->panel_invert_color(false);
-                lv_obj_add_flag(ui_BatteryBar, LV_OBJ_FLAG_HIDDEN);
+                if (!settings_power_lock)
+                {
+                    settings_power_lock.emplace(halpp::PowerLock::PreventScreenFade);
+                }
             }
             else
             {
-                hal.display()->set_backlight(settings.getNumber("system", "brightness"));
-                hal.display()->panel_idle(false);
-                hal.display()->panel_invert_color(true);
-                lv_obj_clear_flag(ui_BatteryBar, LV_OBJ_FLAG_HIDDEN);
+                settings_power_lock.reset();
+            }
+
+        return CLOCK_UPDATE_INTERVAL;
+    }
+
+    static std::optional<uint32_t> battery_task_step(MainLoopTask<void>&)
+    {
+        read_battery_level();
+        return BATTERY_UPDATE_INTERVAL;
+    }
+
+    static std::optional<uint32_t> rtc_sync_task_step(MainLoopTask<void>&)
+    {
+        read_rtc_time(NULL);
+        return TIME_ADJUSTMENT_INTERVAL;
+    }
+
+    static EspResult<> setup()
+    {
+        if (EspError err = settings.init())
+        {
+            return err.log(TAG, "Failed to initialize settings");
+        }
+
+        // Trigger EXIO LCD+Touch hardware reset early to overlap the 120ms settle time with boot work.
+        if (EspError err = halpp::Display::instance().trigger_hardware_reset())
+        {
+            return err.log(TAG, "Failed to trigger display hardware reset");
+        }
+
+        // Keep SD_D3 (EXIO_3) high for 1-wire SDIO compatibility.
+        halpp::Exio::default_instance()
+            .write_pins(halpp::config::Exio::PIN_MASK_SD_D3, halpp::config::Exio::PIN_MASK_SD_D3)
+            .log_error(TAG, "Failed to pull SD_D3 high");
+
+        if (EspError err = halpp::Pcf85063A::init_default())
+        {
+            return err.log(TAG, "Failed to initialize RTC");
+        }
+        if (EspError err = halpp::Battery::init_default())
+        {
+            return err.log(TAG, "Failed to initialize battery ADC");
+        }
+
+        // Initialize timezone
+        set_timezone(static_cast<uint8_t>(settings.system().timezone)).log_error(TAG, "set_timezone");
+
+        if (EspError err = halpp::Display::init_default())
+        {
+            return err.log(TAG, "Failed to initialize display");
+        }
+        halpp::Display::instance()
+            .set_backlight(halpp::BacklightState::On, static_cast<uint8_t>(settings.system().brightness), 0)
+            .log_error(TAG, "set_backlight");
+
+        if (EspError err = halpp::Display::instance().init_lvgl())
+        {
+            return err.log(TAG, "Failed to initialize LVGL");
+        }
+        if (EspError err = halpp::display::Touch::init_default(on_screen_touched))
+        {
+            err.log(TAG, "Failed to initialize touch");
+        }
+
+        if (EspError err = audio_system.begin_tx())
+        {
+            err.log(TAG, "Failed to start audio mixer; continuing without audio");
+        }
+        else
+        {
+            const uint8_t vol_pct = static_cast<uint8_t>((settings.system().volume * 100) / 255);
+            audio_system.speaker()
+                .set_hardware_volume(vol_pct > 0 ? vol_pct : halpp::config::Audio::DEFAULT_VOLUME)
+                .log_error(TAG, "set_hardware_volume");
+            tts_stream_id = audio_system.mixer().acquire_stream(true, halpp::config::Audio::SAMPLE_RATE, 1, 16);
+            if (tts_stream_id < 0)
+            {
+                ESP_LOGE(TAG, "Failed to acquire mixer stream for TTS");
             }
         }
+
+        // A speech failure must not prevent the clock UI from starting.
+        speech_available = flatsphere_sanotts_init(on_sano_samples, nullptr) == ESP_OK;
+        if (!speech_available)
+        {
+            ESP_LOGE(TAG, "Speech unavailable; continuing with clock UI");
+        }
+
+        if (EspError err = home_button.begin({
+                .debounce_ms = 100,
+                .intr_type = GPIO_INTR_ANYEDGE,
+                .pull_mode = GPIO_PULLUP_ONLY,
+                .on_changed = on_home_button_changed,
+                .ctx = nullptr,
+            }))
+        {
+            err.log(TAG, "Failed to initialize home button");
+        }
+
+        // init LVGL UI
+        {
+            halpp::Display::Guard lock;
+            ui_init();
+            // hide controls before we have correct time
+            hide_controls();
+            // init time from rtc
+            read_rtc_time(show_controls);
+        }
+        // init battery level
+        read_battery_level();
+
+        halpp::init_power_management({
+            .inactivity_timeout_ms = static_cast<uint32_t>(settings.system().dim_time_s) * 1000U,
+            .fade_in_ms = 200,
+            .fade_out_ms = 200,
+            .display_off_delay_ms = 0,
+            .dim_backlight_level = 20,
+            .disable_touch_on_sleep = false,
+            .radio_sleep_timeout_ms = 0,
+            .hibernate_timeout_ms = 0,
+            .on_sleep_state_changed = on_power_sleep_changed,
+        });
+
+        if (settings.system().boot_sound)
+        {
+            int greeting_index = esp_random() % GREETING_NUM;
+            speak(greetings[greeting_index]);
+        }
+
+        if (EspError err = clock_task.start({.name = "clock"}, nullptr, clock_task_step))
+        {
+            return err.log(TAG, "Failed to start clock task");
+        }
+        if (EspError err = battery_task.start({.name = "battery"}, nullptr, battery_task_step))
+        {
+            return err.log(TAG, "Failed to start battery task");
+        }
+        if (EspError err = rtc_sync_task.start({.name = "rtc_sync"}, nullptr, rtc_sync_task_step))
+        {
+            return err.log(TAG, "Failed to start RTC sync task");
+        }
+
+        return ESP_OK;
     }
-}
+
+    extern "C" void app_main(void)
+    {
+        ESP_ERROR_CHECK(setup().error());
+        main_loop.run_forever();
+    }

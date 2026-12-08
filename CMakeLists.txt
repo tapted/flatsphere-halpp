@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
 
+set(CMAKE_CXX_STANDARD 26)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+list(APPEND EXTRA_COMPONENT_DIRS "deps")
+
 file (STRINGS version.txt BUILD_NUMBER)
 set(PROJECT_VER ${BUILD_NUMBER})
 add_compile_definitions(BUILD_NUMBER="${BUILD_NUMBER}")

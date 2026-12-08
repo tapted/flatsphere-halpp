@@ -6,7 +6,6 @@
  */
 
 #include "esp_log.h"
-#include "hal.h"
 #include "usb.hpp"
 #include <sys/stat.h>
 #include <string.h>
@@ -54,9 +53,11 @@ namespace HAL
         USB* usb_instance;
     };
 
-    USB::USB(void* hal)
+    USB::USB() : USB(Callbacks{}) {}
+
+    USB::USB(Callbacks callbacks)
         : _usb_task_handle(nullptr), _usb_initialized(false), _device_connected(false), _is_mounted(false), _device_addr(0),
-          _device_info({}), _msc_device(nullptr), _vfs_handle(nullptr), _hal(hal)
+          _device_info({}), _msc_device(nullptr), _vfs_handle(nullptr), _callbacks(callbacks)
     {
         _app_queue = xQueueCreate(5, sizeof(TaskMessage));
         BaseType_t task_created;
@@ -218,7 +219,6 @@ namespace HAL
     {
         USB* usb = static_cast<USB*>(arg);
         ESP_LOGI(TAG, "MSC task started");
-        HAL::Hal* hal = (HAL::Hal*)usb->_hal;
         esp_err_t err;
         while (usb->_usb_initialized)
         {
@@ -229,9 +229,9 @@ namespace HAL
                 {
                 case MSG_DEVICE_CONNECTED:
                     // play connected sound
-                    if (hal)
+                    if (usb->_callbacks.on_connected)
                     {
-                        hal->playDeviceConnectedSound();
+                        usb->_callbacks.on_connected();
                     }
                     // unmount old device if connected
                     if (usb->_device_connected)
@@ -259,9 +259,9 @@ namespace HAL
                     break;
                 case MSG_DEVICE_DISCONNECTED:
                     // play disconnected sound
-                    if (hal)
+                    if (usb->_callbacks.on_disconnected)
                     {
-                        hal->playDeviceDisconnectedSound();
+                        usb->_callbacks.on_disconnected();
                     }
                     usb->unmount();
                     err = msc_host_uninstall_device(usb->_msc_device);
