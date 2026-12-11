@@ -17,6 +17,7 @@ BinPackParameters: false
 AlwaysBreakTemplateDeclarations: Yes
 SortIncludes: false
 AllowAllArgumentsOnNextLine: false
+AllowShortIfStatementsOnASingleLine: AllIfsAndElse
 #AllowShortBlocksOnASingleLine: Always
 #AllowShortCaseLabelsOnASingleLine: false
 FixNamespaceComments: false

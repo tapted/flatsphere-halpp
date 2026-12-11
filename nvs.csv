@@ -1,7 +1,7 @@
 key,type,encoding,value
 system,namespace,,
 brightness,data,i32,40
-volume,data,i32,127
+volume,data,i32,200
 timezone,data,u8,12
 dim_time,data,i32,30
 boot_sound,data,u8,1

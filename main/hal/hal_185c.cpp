@@ -1,97 +1,32 @@
 /**
  * @file hal_185c.cpp
- * @brief HAL implementation for Waveshare KNOB 1.85C board
+ * @brief HAL implementation for Waveshare KNOB 1.85C board backed by halpp
  * @author d4rkmen
  * @license Apache License 2.0
- * @note Based on Forairaaaaa's HAL implementation
  */
+#include "hal/hal_185c.h"
 
-#include "hal_185c.h"
-#include "esp_log.h"
+#include "halpp/display/touch.hpp"
+#include "halpp/exio/exio.hpp"
 
 static const char* TAG = "HAL";
 
-using namespace HAL;
-
-void Hal185C::_init_i2c()
+void Hal185C::init() const
 {
-    ESP_LOGI(TAG, "init i2c");
-    _i2c = new I2CMaster();
-}
+    // Trigger EXIO LCD+Touch hardware reset early to overlap the 120ms settle time with boot work.
+    display().trigger_hardware_reset().log_error(TAG, "Display::trigger_hardware_reset()");
 
-void Hal185C::_init_display()
-{
-    ESP_LOGI(TAG, "init display");
-    _display = new Display(this);
-}
+    // Keep SD_D3 (EXIO_3) high for 1-wire SDIO compatibility.
+    halpp::Exio::default_instance()
+        .write_pins(halpp::config::Exio::PIN_MASK_SD_D3, halpp::config::Exio::PIN_MASK_SD_D3)
+        .log_error(TAG, "Failed to pull SD_D3 high");
 
-void Hal185C::_init_speaker()
-{
-    ESP_LOGI(TAG, "init speaker");
-    _speaker = new Speaker(this);
-}
+    halpp::Pcf85063A::init_default().log_error(TAG, "Pcf85063A::init_default()");
+    halpp::Battery::init_default().log_error(TAG, "Battery::init_default()");
 
-void Hal185C::_init_mic()
-{
-    ESP_LOGI(TAG, "init microphone");
-    _mic = new Mic(this);
-}
-
-void Hal185C::_init_button()
-{
-    ESP_LOGI(TAG, "init button");
-    _home_button = new Button(0);
-}
-
-void Hal185C::_init_bat()
-{
-    ESP_LOGI(TAG, "init battery");
-    _battery = new Battery();
-}
-
-void Hal185C::_init_exio()
-{
-    ESP_LOGI(TAG, "init exio");
-    _exio = new EXIO(this);
-}
-
-void Hal185C::_init_rtc()
-{
-    ESP_LOGI(TAG, "init rtc");
-    _rtc = new RTC(this);
-}
-
-void Hal185C::_init_sdcard()
-{
-    ESP_LOGI(TAG, "init sdcard");
-    _sdcard = new SDCard();
-}
-
-void Hal185C::_init_usb()
-{
-    ESP_LOGI(TAG, "init usb");
-    _usb = new USB(this);
-}
-
-void Hal185C::_init_wifi()
-{
-    ESP_LOGI(TAG, "init wifi");
-    _wifi = new WiFi(_settings);
-}
-
-void Hal185C::init()
-{
-    ESP_LOGI(TAG, "HAL init");
-
-    _init_i2c();
-    _init_exio();
-    _init_rtc();
-    _init_display();
-    _init_speaker();
-    // _init_mic();
-    _init_button();
-    _init_bat();
-    _init_sdcard();
-    // _init_usb();
-    _init_wifi();
+    halpp::Display::init_default().log_error(TAG, "Display::init_default()");
+    display().init_lvgl().log_error(TAG, "Display::init_lvgl()");
+    halpp::display::Touch::init_default([]()
+                                        { halpp::wake_up_screen(); })
+        .log_error(TAG, "Touch::init_default()");
 }

@@ -40,6 +40,13 @@ namespace HAL
      */
     class USB
     {
+    public:
+        struct Callbacks
+        {
+            void (*on_connected)() = nullptr;
+            void (*on_disconnected)() = nullptr;
+        };
+
     private:
         static const char* MOUNT_POINT;
 
@@ -53,7 +60,7 @@ namespace HAL
         USBDeviceInfo _device_info;
         msc_host_device_handle_t _msc_device;
         msc_host_vfs_handle_t _vfs_handle;
-        void* _hal;
+        Callbacks _callbacks;
 
         // Internal message types
         enum MessageType
@@ -76,7 +83,8 @@ namespace HAL
         static void msc_event_callback(const void* event, void* arg);
 
     public:
-        USB(void* hal);
+        USB();
+        explicit USB(Callbacks callbacks);
         ~USB();
 
         /**

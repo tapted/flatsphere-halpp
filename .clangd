@@ -1,0 +1,12 @@
+CompileFlags:
+  CompilationDatabase: build/
+  Remove: [-f*, -m*, -std=gnu23]
+  Add: [-x, c++-header, -std=c++26]
+
+InlayHints:
+    ParameterNames: No
+
+Diagnostics:
+  ClangTidy:
+    # Allow dataflow checks like bugprone-unchecked-optional-access from .clang-tidy
+    FastCheckFilter: None
