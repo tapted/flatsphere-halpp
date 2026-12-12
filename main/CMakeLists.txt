@@ -69,7 +69,15 @@ idf_component_register(SRCS "main.cpp" ${HALPP_SRCS} ${HAL_SRCS} ${NETWORK_SRCS}
         usb
         usb_host_msc
         sanotts
-    EMBED_FILES assets/coin16.wav assets/error.wav assets/usb_connected.wav assets/usb_disconnected.wav
+    EMBED_FILES
+        assets/coin16.wav
+        assets/error.wav
+        assets/usb_connected.wav
+        assets/usb_disconnected.wav
+        assets/watchface360.rgb565
+        assets/arm_hour.rgb565a8
+        assets/arm_minute.rgb565a8
+        assets/arm_second.rgb565a8
     LDFRAGMENTS "linker.lf"
 )            
 

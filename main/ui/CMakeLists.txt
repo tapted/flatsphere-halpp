@@ -4,9 +4,6 @@ SET(SOURCES screens/ui_WatchFace.c
     ui.c
     components/ui_comp_hook.c
     ui_helpers.c
-    images/ui_img_watchface360_png.c
-    images/ui_img_armhour_png.c
-    images/ui_img_armminute_png.c
-    images/ui_img_armsecond_png.c)
+    images/ui_images.c)
 
 add_library(ui ${SOURCES})

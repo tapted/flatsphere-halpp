@@ -478,6 +478,30 @@ static void setup()
 
     // Initialize timezone
     set_timezone(settings.system().timezone).log_error(TAG, "set_timezone");
+
+    // Init LVGL UI and paint the watchface before slower network/audio/TTS startup.
+    {
+        halpp::Display::Guard lock;
+        ui_init();
+        hide_controls();
+        read_rtc_time(show_controls);
+        time_t now_time;
+        time(&now_time);
+        struct tm cur;
+        localtime_r(&now_time, &cur);
+        int16_t angle = cur.tm_sec * 3600 / 60;
+        lv_image_set_rotation(ui_ImageArmSecond, angle);
+        angle = (angle + (cur.tm_min * 3600)) / 60;
+        lv_image_set_rotation(ui_ImageArmMinute, angle);
+        angle = (angle + (cur.tm_hour * 3600)) / 12;
+        lv_image_set_rotation(ui_ImageArmHour, angle);
+        std::string week_day = std::format("{} {:02d}", week_day_names[cur.tm_wday], cur.tm_mday);
+        lv_label_set_text(ui_LabelDay, week_day.c_str());
+        last_week_day = week_day;
+        lv_obj_set_style_text_color(ui_LabelDay, lv_color_hex((cur.tm_wday == 0 || cur.tm_wday == 6) ? 0xFF0000 : 0x000000), LV_PART_MAIN);
+        lv_refr_now(NULL);
+    }
+
     flatsphere::start_network();
 
     if (EspError err = audio_system.begin_tx())
@@ -508,13 +532,6 @@ static void setup()
         int greeting_index = esp_random() % GREETING_NUM;
         speak(greetings[greeting_index]);
     }
-    // init LVGL UI
-    halpp::Display::Guard lock;
-    ui_init();
-    // hide controls before we have correct time
-    hide_controls();
-    // init time from rtc
-    read_rtc_time(show_controls);
     // set rtc_timer for 60 sec for time adjustment
     rtc_sync_task
         .start({.name = "read_rtc_time"}, nullptr, [](auto&) -> std::optional<uint32_t>
