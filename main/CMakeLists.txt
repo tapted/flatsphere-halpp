@@ -43,7 +43,7 @@ file(GLOB_RECURSE UI_SRCS
     ui/*.c
 )
 
-idf_component_register(SRCS "main.cpp" ${HALPP_SRCS} ${HAL_SRCS} ${NETWORK_SRCS} ${SETTINGS_SRCS} ${UI_SRCS}
+idf_component_register(SRCS "main.cpp" "settings_ui.cpp" ${HALPP_SRCS} ${HAL_SRCS} ${NETWORK_SRCS} ${SETTINGS_SRCS} ${UI_SRCS}
     INCLUDE_DIRS "." "ui" "hal" "settings" "${HALPP_DIR}"
     REQUIRES
         espbase

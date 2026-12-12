@@ -13,6 +13,7 @@
 #include "hal/hal_185c.h"
 #include "network/clock_network.hpp"
 #include "settings/settings.hpp"
+#include "settings_ui.h"
 #include "sdkconfig.h"
 #include "flatsphere_sanotts.h"
 #include <lvgl.h>
@@ -71,6 +72,7 @@ static const char* ua_percent(int n);
 
 static constinit flatsphere::Settings settings;
 static constexpr Hal185C hal;
+static constinit flatsphere::SettingsUi settings_ui(settings, hal);
 static constinit halpp::gpio::DebouncedInput home_button{halpp::config::System::PIN_BOOT};
 static int tts_stream_id = -1;
 
@@ -328,17 +330,7 @@ extern "C" void ui_set_timezone(uint8_t index)
 
 extern "C" void ui_open_settings(void)
 {
-    ui_reset_last_touch();
-    struct tm timeinfo;
-    ui_load_datetime_from_rtc(&timeinfo);
-    // ui years started from 2025
-    if (timeinfo.tm_year < (2025 - 1900))
-        timeinfo.tm_year = 2025 - 1900;
-    lv_roller_set_selected(ui_RollerDay, timeinfo.tm_mday - 1, LV_ANIM_OFF);
-    lv_roller_set_selected(ui_RollerMonth, timeinfo.tm_mon, LV_ANIM_OFF);
-    lv_roller_set_selected(ui_RollerYear, timeinfo.tm_year + 1900 - 2025, LV_ANIM_OFF);
-
-    _ui_screen_change(&ui_SetDate, LV_SCR_LOAD_ANIM_MOVE_BOTTOM, 250, 0, &ui_SetDate_screen_init);
+    settings_ui.open();
 }
 
 static int on_sano_samples(const int16_t* samples, size_t size, void*)
@@ -510,9 +502,9 @@ static void setup()
     }
     else
     {
-        const uint8_t vol_pct = static_cast<uint8_t>((settings.system().volume * 100) / 255);
+        const uint8_t vol_pct = static_cast<uint8_t>((settings.system().volume * 100 + 127) / 255);
         audio_system.speaker()
-            .set_hardware_volume(vol_pct > 0 ? vol_pct : halpp::config::Audio::DEFAULT_VOLUME)
+            .set_hardware_volume(vol_pct)
             .log_error(TAG, "set_hardware_volume");
         tts_stream_id = hal.speaker().acquire_stream(true, halpp::config::Audio::SAMPLE_RATE, 1, 16);
         if (tts_stream_id < 0)

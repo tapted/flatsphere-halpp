@@ -7,7 +7,8 @@
 #define _SQUARELINE_PROJECT_UI_H
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 #if defined __has_include
@@ -25,28 +26,27 @@ extern "C" {
 #include "ui_helpers.h"
 #include "ui_events.h"
 
-///////////////////// SCREENS ////////////////////
+    ///////////////////// SCREENS ////////////////////
 
 #include "screens/ui_WatchFace.h"
 #include "screens/ui_SetTime.h"
 #include "screens/ui_SetDate.h"
 
-///////////////////// VARIABLES ////////////////////
+    ///////////////////// VARIABLES ////////////////////
 
+    // EVENTS
 
-// EVENTS
+    extern lv_obj_t* ui____initial_actions0;
 
-extern lv_obj_t * ui____initial_actions0;
+    // IMAGES AND IMAGE SETS
+    LV_IMG_DECLARE(ui_img_watchface360_png); // assets/watchface360.png
+    LV_IMG_DECLARE(ui_img_armhour_png);      // assets/armHour.png
+    LV_IMG_DECLARE(ui_img_armminute_png);    // assets/armMinute.png
+    LV_IMG_DECLARE(ui_img_armsecond_png);    // assets/armSecond.png
 
-// IMAGES AND IMAGE SETS
-LV_IMG_DECLARE(ui_img_watchface360_png);    // assets/watchface360.png
-LV_IMG_DECLARE(ui_img_armhour_png);    // assets/armHour.png
-LV_IMG_DECLARE(ui_img_armminute_png);    // assets/armMinute.png
-LV_IMG_DECLARE(ui_img_armsecond_png);    // assets/armSecond.png
-
-// UI INIT
-void ui_init(void);
-void ui_destroy(void);
+    // UI INIT
+    void ui_init(void);
+    void ui_destroy(void);
 
 #ifdef __cplusplus
 } /*extern "C"*/
