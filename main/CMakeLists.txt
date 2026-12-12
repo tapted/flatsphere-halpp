@@ -8,6 +8,7 @@ set(HALPP_SRCS
     "${HALPP_DIR}/halpp/battery/battery.cpp"
     "${HALPP_DIR}/halpp/display/backlight.cpp"
     "${HALPP_DIR}/halpp/display/display.cpp"
+    "${HALPP_DIR}/halpp/display/dpp_overlay.cpp"
     "${HALPP_DIR}/halpp/display/generic_display.cpp"
     "${HALPP_DIR}/halpp/display/i2c_init.cpp"
     "${HALPP_DIR}/halpp/display/touch.cpp"
@@ -18,12 +19,20 @@ set(HALPP_SRCS
     "${HALPP_DIR}/halpp/i2c/i2c_master.cpp"
     "${HALPP_DIR}/halpp/ledc/channel.cpp"
     "${HALPP_DIR}/halpp/ledc/timer.cpp"
+    "${HALPP_DIR}/halpp/network/default_network.cpp"
+    "${HALPP_DIR}/halpp/network/net_stack.cpp"
+    "${HALPP_DIR}/halpp/network/ntp_client.cpp"
+    "${HALPP_DIR}/halpp/network/wifi.cpp"
     "${HALPP_DIR}/halpp/rtc/pcf85063.cpp"
     "${HALPP_DIR}/halpp/system/power_management.cpp"
 )
 
 file(GLOB_RECURSE HAL_SRCS
     hal/*.cpp
+)
+
+file(GLOB_RECURSE NETWORK_SRCS
+    network/*.cpp
 )
 
 file(GLOB_RECURSE SETTINGS_SRCS
@@ -34,7 +43,7 @@ file(GLOB_RECURSE UI_SRCS
     ui/*.c
 )
 
-idf_component_register(SRCS "main.cpp" ${HALPP_SRCS} ${HAL_SRCS} ${SETTINGS_SRCS} ${UI_SRCS}
+idf_component_register(SRCS "main.cpp" ${HALPP_SRCS} ${HAL_SRCS} ${NETWORK_SRCS} ${SETTINGS_SRCS} ${UI_SRCS}
     INCLUDE_DIRS "." "ui" "hal" "settings" "${HALPP_DIR}"
     REQUIRES
         espbase
@@ -54,6 +63,9 @@ idf_component_register(SRCS "main.cpp" ${HALPP_SRCS} ${HAL_SRCS} ${SETTINGS_SRCS
         nvs_flash
         esp_timer
         esp_adc
+        esp_netif
+        esp_wifi
+        wpa_supplicant
         usb
         usb_host_msc
         sanotts

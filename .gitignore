@@ -3,4 +3,5 @@ build
 managed_components
 drafts
 .cache
-tests   
+tests
+main/network/ssid.h

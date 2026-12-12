@@ -11,6 +11,7 @@
 #include "espbase/main_loop.hpp"
 #include "espbase/main_loop_task.hpp"
 #include "hal/hal_185c.h"
+#include "network/clock_network.hpp"
 #include "settings/settings.hpp"
 #include "sdkconfig.h"
 #include "flatsphere_sanotts.h"
@@ -33,7 +34,6 @@ static void speak(const char* text)
         ESP_LOGW(TAG, "Speech unavailable, too long, or queue full; announcement skipped");
 }
 
-#define CLOCK_UPDATE_INTERVAL (1000)
 #define BATTERY_UPDATE_INTERVAL (5 * 1000)
 #define TIME_ADJUSTMENT_INTERVAL (60 * 1000)
 static const char* week_day_names[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
@@ -478,6 +478,7 @@ static void setup()
 
     // Initialize timezone
     set_timezone(settings.system().timezone).log_error(TAG, "set_timezone");
+    flatsphere::start_network();
 
     if (EspError err = audio_system.begin_tx())
     {
@@ -516,10 +517,15 @@ static void setup()
     read_rtc_time(show_controls);
     // set rtc_timer for 60 sec for time adjustment
     rtc_sync_task
-        .start({.name = "read_rtc_time"}, nullptr, [](auto&)
+        .start({.name = "read_rtc_time"}, nullptr, [](auto&) -> std::optional<uint32_t>
                {
+            if (flatsphere::is_ntp_synced())
+            {
+                ESP_LOGI(TAG, "NTP synced; stopping periodic RTC read task");
+                return std::nullopt;
+            }
             read_rtc_time(NULL);
-            return std::optional<uint32_t>{TIME_ADJUSTMENT_INTERVAL}; })
+            return TIME_ADJUSTMENT_INTERVAL; })
         .log_error(TAG, "rtc_sync_task.start()");
     // init battery level
     read_battery_level();
@@ -628,7 +634,15 @@ static std::optional<uint32_t> clock_task_step(MainLoopTask<void>&)
             {
                 settings_power_lock.reset();
             }
-            return CLOCK_UPDATE_INTERVAL;
+            // Schedule next paint ~1 ms after the next RTC second boundary to avoid drift.
+            struct timeval tv{};
+            gettimeofday(&tv, nullptr);
+            if (tv.tv_sec > now_time)
+            {
+                return 1;
+            }
+            const int64_t us_until_next_sec = 1000000LL - tv.tv_usec;
+            return static_cast<uint32_t>((us_until_next_sec + 1500LL) / 1000LL);
         }
     }
 }
