@@ -170,10 +170,11 @@ namespace HAL
         ESP_LOGI(TAG, "USB task started");
 
         // Install USB Host Library
-        const usb_host_config_t host_config = {.skip_phy_setup = false,
-                                               .root_port_unpowered = false,
-                                               .intr_flags = ESP_INTR_FLAG_LEVEL1,
-                                               .enum_filter_cb = nullptr};
+        usb_host_config_t host_config{};
+        host_config.skip_phy_setup = false;
+        host_config.root_port_unpowered = false;
+        host_config.intr_flags = ESP_INTR_FLAG_LEVEL1;
+        host_config.enum_filter_cb = nullptr;
         ESP_ERROR_CHECK(usb_host_install(&host_config));
 
         bool has_clients = false;

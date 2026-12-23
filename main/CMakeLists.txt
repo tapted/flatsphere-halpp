@@ -25,6 +25,7 @@ set(HALPP_SRCS
     "${HALPP_DIR}/halpp/network/wifi.cpp"
     "${HALPP_DIR}/halpp/rtc/pcf85063.cpp"
     "${HALPP_DIR}/halpp/system/power_management.cpp"
+    "${HALPP_DIR}/halpp/system/power_state_observer.cpp"
 )
 
 file(GLOB_RECURSE HAL_SRCS

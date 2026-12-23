@@ -87,18 +87,18 @@ static uint8_t current_timezone_index = TIMEZONE_DEFAULT_INDEX;
 
 void show_controls(void)
 {
-    lv_obj_clear_flag(ui_ImageArmSecond, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(ui_ImageArmMinute, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(ui_ImageArmHour, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(ui_LabelDay, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(ui_ImageArmSecond, false);
+    lv_obj_set_hidden(ui_ImageArmMinute, false);
+    lv_obj_set_hidden(ui_ImageArmHour, false);
+    lv_obj_set_hidden(ui_LabelDay, false);
 }
 
 void hide_controls(void)
 {
-    lv_obj_add_flag(ui_ImageArmSecond, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(ui_ImageArmMinute, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(ui_ImageArmHour, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(ui_LabelDay, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_hidden(ui_ImageArmSecond, true);
+    lv_obj_set_hidden(ui_ImageArmMinute, true);
+    lv_obj_set_hidden(ui_ImageArmHour, true);
+    lv_obj_set_hidden(ui_LabelDay, true);
 }
 
 static void read_battery_level(void)
@@ -180,10 +180,10 @@ extern "C" void ui_load_datetime_from_rtc(struct tm* timeinfo)
 // C-linkage helper function for UI event handlers
 extern "C" void ui_save_time_to_rtc(int hour, int minute)
 {
-    struct tm timeinfo = {
-        .tm_sec = 0,
-        .tm_min = minute,
-        .tm_hour = hour};
+    struct tm timeinfo{};
+    timeinfo.tm_sec = 0;
+    timeinfo.tm_min = minute;
+    timeinfo.tm_hour = hour;
 
     ESP_LOGI(TAG, "Saving time to RTC: %02d:%02d:00", hour, minute);
     if (EspError err = hal.rtc().set_time(&timeinfo))
@@ -198,11 +198,10 @@ extern "C" void ui_save_time_to_rtc(int hour, int minute)
 
 extern "C" void ui_save_date_to_rtc(int day, int month, int year)
 {
-    struct tm timeinfo = {
-        .tm_mday = day,
-        .tm_mon = month - 1,
-        .tm_year = year - 1900,
-    };
+    struct tm timeinfo{};
+    timeinfo.tm_mday = day;
+    timeinfo.tm_mon = month - 1;
+    timeinfo.tm_year = year - 1900;
     if (EspError err = hal.rtc().set_date(&timeinfo))
     {
         err.log(TAG, "Failed to set date");
@@ -667,11 +666,11 @@ static void apply_sleep_state_on_main_loop(void* arg)
             halpp::Display::Guard lock;
             if (dim_active)
             {
-                lv_obj_add_flag(ui_BatteryBar, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(ui_BatteryBar, true);
             }
             else
             {
-                lv_obj_clear_flag(ui_BatteryBar, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(ui_BatteryBar, false);
             }
         }
     }

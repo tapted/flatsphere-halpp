@@ -39,15 +39,15 @@ void ui_event_WatchFace(lv_event_t* e)
 void ui_WatchFace_screen_init(void)
 {
     ui_WatchFace = lv_obj_create(NULL);
-    lv_obj_remove_flag(ui_WatchFace, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+    lv_obj_set_scrollable(ui_WatchFace, false);               /// Flags
 
     ui_ImageWatchface = lv_image_create(ui_WatchFace);
     lv_image_set_src(ui_ImageWatchface, &ui_img_watchface360_png);
     lv_obj_set_width(ui_ImageWatchface, LV_SIZE_CONTENT);  /// 1
     lv_obj_set_height(ui_ImageWatchface, LV_SIZE_CONTENT); /// 1
     lv_obj_set_align(ui_ImageWatchface, LV_ALIGN_CENTER);
-    lv_obj_add_flag(ui_ImageWatchface, LV_OBJ_FLAG_ADV_HITTEST);   /// Flags
-    lv_obj_remove_flag(ui_ImageWatchface, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+    lv_obj_set_adv_hittest(ui_ImageWatchface, true);               /// Flags
+    lv_obj_set_scrollable(ui_ImageWatchface, false);               /// Flags
 
     ui_BatteryBar = lv_bar_create(ui_ImageWatchface);
     lv_bar_set_value(ui_BatteryBar, 25, LV_ANIM_OFF);
@@ -75,7 +75,7 @@ void ui_WatchFace_screen_init(void)
     lv_obj_set_x(ui_PanelDate, 70);
     lv_obj_set_y(ui_PanelDate, 0);
     lv_obj_set_align(ui_PanelDate, LV_ALIGN_CENTER);
-    lv_obj_remove_flag(ui_PanelDate, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+    lv_obj_set_scrollable(ui_PanelDate, false);               /// Flags
     lv_obj_set_style_bg_color(ui_PanelDate, lv_color_hex(0xFFFFFF), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(ui_PanelDate, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_border_color(ui_PanelDate, lv_color_hex(0x767676), LV_PART_MAIN | LV_STATE_DEFAULT);
@@ -97,8 +97,8 @@ void ui_WatchFace_screen_init(void)
     lv_obj_set_x(ui_ImageArmHour, 0);
     lv_obj_set_y(ui_ImageArmHour, -52);
     lv_obj_set_align(ui_ImageArmHour, LV_ALIGN_CENTER);
-    lv_obj_add_flag(ui_ImageArmHour, LV_OBJ_FLAG_ADV_HITTEST);   /// Flags
-    lv_obj_remove_flag(ui_ImageArmHour, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+    lv_obj_set_adv_hittest(ui_ImageArmHour, true);               /// Flags
+    lv_obj_set_scrollable(ui_ImageArmHour, false);               /// Flags
     lv_image_set_pivot(ui_ImageArmHour, 14, 116);
     lv_image_set_rotation(ui_ImageArmHour, 450);
 
@@ -109,8 +109,8 @@ void ui_WatchFace_screen_init(void)
     lv_obj_set_x(ui_ImageArmMinute, 0);
     lv_obj_set_y(ui_ImageArmMinute, -73);
     lv_obj_set_align(ui_ImageArmMinute, LV_ALIGN_CENTER);
-    lv_obj_add_flag(ui_ImageArmMinute, LV_OBJ_FLAG_ADV_HITTEST);   /// Flags
-    lv_obj_remove_flag(ui_ImageArmMinute, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+    lv_obj_set_adv_hittest(ui_ImageArmMinute, true);               /// Flags
+    lv_obj_set_scrollable(ui_ImageArmMinute, false);               /// Flags
     lv_image_set_pivot(ui_ImageArmMinute, 14, 158);
     lv_image_set_rotation(ui_ImageArmMinute, 1800);
 
@@ -121,8 +121,8 @@ void ui_WatchFace_screen_init(void)
     lv_obj_set_x(ui_ImageArmSecond, 0);
     lv_obj_set_y(ui_ImageArmSecond, -70);
     lv_obj_set_align(ui_ImageArmSecond, LV_ALIGN_CENTER);
-    lv_obj_add_flag(ui_ImageArmSecond, LV_OBJ_FLAG_ADV_HITTEST);   /// Flags
-    lv_obj_remove_flag(ui_ImageArmSecond, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+    lv_obj_set_adv_hittest(ui_ImageArmSecond, true);               /// Flags
+    lv_obj_set_scrollable(ui_ImageArmSecond, false);               /// Flags
     lv_image_set_pivot(ui_ImageArmSecond, 8, 173);
     lv_image_set_rotation(ui_ImageArmSecond, 3150);
 

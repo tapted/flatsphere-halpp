@@ -1,5 +1,6 @@
 CompileFlags:
   CompilationDatabase: build/
+  BuiltinHeaders: QueryDriver
   Remove: [-f*, -m*, -std=gnu23]
   Add: [-x, c++-header, -std=c++26]
 

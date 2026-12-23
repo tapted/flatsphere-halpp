@@ -186,7 +186,7 @@ namespace flatsphere
     void SettingsUi::init()
     {
         screen_ = lv_obj_create(nullptr);
-        lv_obj_remove_flag(screen_, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scrollable(screen_, false);
         lv_obj_set_style_bg_color(screen_, lv_color_hex(0x10141C), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(screen_, LV_OPA_COVER, LV_PART_MAIN);
 
@@ -195,7 +195,7 @@ namespace flatsphere
         lv_obj_set_size(close_btn, 48, 44);
         lv_obj_set_align(close_btn, LV_ALIGN_CENTER);
         lv_obj_set_pos(close_btn, 0, -142);
-        lv_obj_remove_flag(close_btn, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scrollable(close_btn, false);
         lv_obj_set_style_radius(close_btn, LV_RADIUS_CIRCLE, LV_PART_MAIN);
         lv_obj_set_style_bg_color(close_btn, lv_color_hex(0xC62828), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(close_btn, LV_OPA_COVER, LV_PART_MAIN);
@@ -255,7 +255,7 @@ namespace flatsphere
         lv_obj_set_size(set_time_btn, 196, 42);
         lv_obj_set_align(set_time_btn, LV_ALIGN_CENTER);
         lv_obj_set_pos(set_time_btn, 0, 122);
-        lv_obj_remove_flag(set_time_btn, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_scrollable(set_time_btn, false);
         lv_obj_set_style_radius(set_time_btn, LV_RADIUS_CIRCLE, LV_PART_MAIN);
         lv_obj_set_style_bg_color(set_time_btn, lv_color_hex(0x263248), LV_PART_MAIN);
         lv_obj_set_style_bg_opa(set_time_btn, LV_OPA_COVER, LV_PART_MAIN);

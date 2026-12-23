@@ -49,7 +49,7 @@ void ui_event_ButtonTimeBack(lv_event_t* e)
 void ui_SetTime_screen_init(void)
 {
     ui_SetTime = lv_obj_create(NULL);
-    lv_obj_remove_flag(ui_SetTime, LV_OBJ_FLAG_SCROLLABLE); /// Flags
+    lv_obj_set_scrollable(ui_SetTime, false);               /// Flags
 
     ui_RollerHours = lv_roller_create(ui_SetTime);
     lv_roller_set_options(ui_RollerHours,
@@ -88,8 +88,8 @@ void ui_SetTime_screen_init(void)
     lv_obj_set_x(ui_ButtonSaveTime, 0);
     lv_obj_set_y(ui_ButtonSaveTime, 120);
     lv_obj_set_align(ui_ButtonSaveTime, LV_ALIGN_CENTER);
-    lv_obj_add_flag(ui_ButtonSaveTime, LV_OBJ_FLAG_SCROLL_ON_FOCUS); /// Flags
-    lv_obj_remove_flag(ui_ButtonSaveTime, LV_OBJ_FLAG_SCROLLABLE);   /// Flags
+    lv_obj_set_scroll_on_focus(ui_ButtonSaveTime, true);             /// Flags
+    lv_obj_set_scrollable(ui_ButtonSaveTime, false);                 /// Flags
 
     ui_Label2 = lv_label_create(ui_ButtonSaveTime);
     lv_obj_set_width(ui_Label2, LV_SIZE_CONTENT);  /// 1
@@ -104,8 +104,8 @@ void ui_SetTime_screen_init(void)
     lv_obj_set_x(ui_ButtonTimeBack, 0);
     lv_obj_set_y(ui_ButtonTimeBack, -160);
     lv_obj_set_align(ui_ButtonTimeBack, LV_ALIGN_CENTER);
-    lv_obj_add_flag(ui_ButtonTimeBack, LV_OBJ_FLAG_SCROLL_ON_FOCUS); /// Flags
-    lv_obj_remove_flag(ui_ButtonTimeBack, LV_OBJ_FLAG_SCROLLABLE);   /// Flags
+    lv_obj_set_scroll_on_focus(ui_ButtonTimeBack, true);             /// Flags
+    lv_obj_set_scrollable(ui_ButtonTimeBack, false);                 /// Flags
     lv_obj_set_style_bg_color(ui_ButtonTimeBack, lv_color_hex(0xFF0000), LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_obj_set_style_bg_opa(ui_ButtonTimeBack, 255, LV_PART_MAIN | LV_STATE_DEFAULT);
 
