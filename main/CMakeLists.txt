@@ -5,6 +5,7 @@ set(HALPP_SRCS
     "${HALPP_DIR}/halpp/audio/i2s_master.cpp"
     "${HALPP_DIR}/halpp/audio/mixer.cpp"
     "${HALPP_DIR}/halpp/audio/speaker.cpp"
+    "${HALPP_DIR}/halpp/audio/tts.cpp"
     "${HALPP_DIR}/halpp/battery/battery.cpp"
     "${HALPP_DIR}/halpp/display/backlight.cpp"
     "${HALPP_DIR}/halpp/display/display.cpp"
@@ -79,7 +80,9 @@ idf_component_register(SRCS "main.cpp" "settings_ui.cpp" ${HALPP_SRCS} ${HAL_SRC
         assets/arm_hour.rgb565a8
         assets/arm_minute.rgb565a8
         assets/arm_second.rgb565a8
-    LDFRAGMENTS "linker.lf"
+    LDFRAGMENTS
+        "linker.lf"
+        "${HALPP_DIR}/halpp/audio/sanotts.lf"
 )            
 
 if(CONFIG_FLATSPHERE_FLASH_FACTORY_NVS)

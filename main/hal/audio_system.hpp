@@ -15,8 +15,8 @@ public:
     EspResult<> end_tx(bool powerdown = false);
     int tx_refcount() const;
 
-    halpp::audio::Mixer& mixer() { return mixer_; }
-    halpp::audio::Speaker& speaker() { return speaker_; }
+    constexpr halpp::audio::Mixer& mixer() { return mixer_; }
+    constexpr halpp::audio::Speaker& speaker() { return speaker_; }
 
 private:
     halpp::Es8311 speaker_;

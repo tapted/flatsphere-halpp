@@ -9,8 +9,8 @@ namespace halpp::board
     {
         struct Audio : boards::Waveshare185CV2::Audio
         {
-            // Match sanoTTS output (22050 Hz mono 16-bit PCM) directly with no resampling.
-            static constexpr uint32_t SAMPLE_RATE = 22050;
+            // Match sanoTTS output (24000 Hz mono 16-bit PCM) directly with no resampling.
+            static constexpr uint32_t SAMPLE_RATE = 24000;
             static constexpr uint32_t MIC_SAMPLE_RATE = SAMPLE_RATE;
             static constexpr bool IS_STEREO = false;
             static constexpr i2s_slot_mode_t SLOT_MODE = I2S_SLOT_MODE_MONO;

@@ -1,0 +1,10 @@
+menu "FlatSphere"
+
+config FLATSPHERE_FLASH_FACTORY_NVS
+    bool "Include factory NVS settings in full flash"
+    default n
+    help
+        Destructive: overwrites saved device settings with nvs.csv.
+        Leave disabled for firmware updates.
+
+endmenu

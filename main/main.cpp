@@ -14,8 +14,8 @@
 #include "network/clock_network.hpp"
 #include "settings/settings.hpp"
 #include "settings_ui.h"
+#include "halpp/audio/tts.hpp"
 #include "sdkconfig.h"
-#include "flatsphere_sanotts.h"
 #include <lvgl.h>
 #include "ui/ui.h"
 #include "esp_random.h"
@@ -27,30 +27,24 @@
 
 static const char* TAG = "MAIN";
 static bool speech_available = false;
+static constinit flatsphere::Settings settings;
+static constexpr Hal185C hal;
+static constinit flatsphere::SettingsUi settings_ui(settings, hal);
+static constinit halpp::gpio::DebouncedInput home_button{halpp::config::System::PIN_BOOT};
+static constinit halpp::MixerSpeechHandle speech{audio_system.mixer()};
 
 static void speak(const char* text)
 {
     if (!speech_available) return;
-    if (!flatsphere_sanotts_say(text))
-        ESP_LOGW(TAG, "Speech unavailable, too long, or queue full; announcement skipped");
+    const uint8_t vol_pct = static_cast<uint8_t>((settings.system().volume * 100 + 127) / 255);
+    if (EspError err = halpp::speak_async(speech, text, vol_pct))
+        err.log(TAG, "speak_async failed");
 }
 
 #define BATTERY_UPDATE_INTERVAL (5 * 1000)
 #define TIME_ADJUSTMENT_INTERVAL (60 * 1000)
 static const char* week_day_names[] = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
 #define GREETING_NUM 8
-#if CONFIG_FLATSPHERE_TTS_LANG_UK
-const char* greetings[GREETING_NUM] = {
-    "Привіт! Гарний час почати свій день",
-    "Вітаємо у годиннику флет сфера",
-    "Час на вашому боці",
-    "Не квап коней",
-    "Ця мить безцінна",
-    "Час — єдине, що справді цінне",
-    "Не дайте часу вислизнути",
-    "Гарно проведіть час",
-};
-#else
 const char* greetings[GREETING_NUM] = {
     "Hi! It is a good time to start your day",
     "Welcome to flat sphere clock",
@@ -61,20 +55,6 @@ const char* greetings[GREETING_NUM] = {
     "Don't let time slip away",
     "Have a great time",
 };
-#endif
-
-#if CONFIG_FLATSPHERE_TTS_LANG_UK
-static const char* ua_number_fem(int n);
-static const char* ua_minutes_form(int n);
-static const char* ua_hour_ordinal(int h);
-static const char* ua_percent(int n);
-#endif
-
-static constinit flatsphere::Settings settings;
-static constexpr Hal185C hal;
-static constinit flatsphere::SettingsUi settings_ui(settings, hal);
-static constinit halpp::gpio::DebouncedInput home_button{halpp::config::System::PIN_BOOT};
-static int tts_stream_id = -1;
 
 static constinit MainLoopTask<void> clock_task;
 static constinit MainLoopTask<void> battery_task;
@@ -101,7 +81,7 @@ void hide_controls(void)
     lv_obj_set_hidden(ui_LabelDay, true);
 }
 
-static void read_battery_level(void)
+static void read_battery_level(bool announce = true)
 {
     static uint8_t last_level = 0;
     auto level_res = hal.battery().read_level();
@@ -134,14 +114,10 @@ static void read_battery_level(void)
         lv_obj_set_style_bg_color(ui_BatteryBar, color, LV_PART_INDICATOR);
         lv_bar_set_value(ui_BatteryBar, level, LV_ANIM_OFF);
     }
-    if (abs(level - last_level) > 1)
+    if (announce && abs(level - last_level) > 1)
     {
         last_level = level;
-#if CONFIG_FLATSPHERE_TTS_LANG_UK
-        std::string level_str = std::format("рівень заряду батареї {} {}", level, ua_percent(level));
-#else
         std::string level_str = std::format("battery level is {}%", level);
-#endif
         ESP_LOGI(TAG, "Saying battery level: %s", level_str.c_str());
         speak(level_str.c_str());
     }
@@ -332,54 +308,6 @@ extern "C" void ui_open_settings(void)
     settings_ui.open();
 }
 
-static int on_sano_samples(const int16_t* samples, size_t size, void*)
-{
-    if (tts_stream_id < 0 || !samples || size == 0) return 1;
-    return hal.speaker().write_chunk(tts_stream_id, samples, size) == size ? 0 : 1;
-}
-
-#if CONFIG_FLATSPHERE_TTS_LANG_UK
-// Ukrainian numeral agreement helpers (feminine nominative for the clock).
-static const char* ua_number_fem(int n)
-{
-    static const char* ones[] = {"", "одна", "дві", "три", "чотири", "п'ять", "шість", "сім", "вісім", "дев'ять"};
-    static const char* teens[] = {"десять", "одинадцять", "дванадцять", "тринадцять", "чотирнадцять", "п'ятнадцять", "шістнадцять", "сімнадцять", "вісімнадцять", "дев'ятнадцять"};
-    static const char* tens[] = {"", "", "двадцять", "тридцять", "сорок", "п'ятдесят"};
-    static char buf[2][32];
-    static int flip = 0;
-    char* out = buf[flip ^= 1];
-    if (n < 10) snprintf(out, 32, "%s", ones[n]);
-    else if (n < 20) snprintf(out, 32, "%s", teens[n - 10]);
-    else if (n % 10 == 0) snprintf(out, 32, "%s", tens[n / 10]);
-    else snprintf(out, 32, "%s %s", tens[n / 10], ones[n % 10]);
-    return out;
-}
-static const char* ua_minutes_form(int n)
-{
-    int m = n % 100;
-    if (m >= 11 && m <= 14) return "хвилин";
-    int r = n % 10;
-    if (r == 1) return "хвилина";
-    if (r >= 2 && r <= 4) return "хвилини";
-    return "хвилин";
-}
-// Clock hours are ordinal feminine: "дев'ята година", not "дев'ять годин".
-static const char* ua_hour_ordinal(int h)
-{
-    static const char* names[] = {"перша", "друга", "третя", "четверта", "п'ята", "шоста", "сьома", "восьма", "дев'ята", "десята", "одинадцята", "дванадцята"};
-    return (h >= 1 && h <= 12) ? names[h - 1] : "";
-}
-static const char* ua_percent(int n)
-{
-    int m = n % 100;
-    if (m >= 11 && m <= 14) return "відсотків";
-    int r = n % 10;
-    if (r == 1) return "відсоток";
-    if (r >= 2 && r <= 4) return "відсотки";
-    return "відсотків";
-}
-#endif
-
 static void say_time(struct tm* timeinfo)
 {
     int hour = timeinfo->tm_hour;
@@ -388,23 +316,6 @@ static void say_time(struct tm* timeinfo)
 
     std::string time_str;
 
-#if CONFIG_FLATSPHERE_TTS_LANG_UK
-    if (hour == 0 && minute == 0)
-    {
-        time_str = "зараз північ";
-    }
-    else if (hour == 12 && minute == 0)
-    {
-        time_str = "зараз полудень";
-    }
-    else
-    {
-        int h = hour_12 == 0 ? 12 : hour_12;
-        time_str = std::format("зараз {} година", ua_hour_ordinal(h));
-        if (minute > 0)
-            time_str += std::format(" {} {}", ua_number_fem(minute), ua_minutes_form(minute));
-    }
-#else
     if (hour == 0 && minute == 0)
     {
         time_str = "It is midnight";
@@ -449,7 +360,6 @@ static void say_time(struct tm* timeinfo)
             time_str = std::format("It is {}  {}", hour, minute);
         }
     }
-#endif
 
     ESP_LOGI(TAG, "Saying time: %s", time_str.c_str());
     speak(time_str.c_str());
@@ -505,19 +415,10 @@ static void setup()
         audio_system.speaker()
             .set_hardware_volume(vol_pct)
             .log_error(TAG, "set_hardware_volume");
-        tts_stream_id = hal.speaker().acquire_stream(true, halpp::config::Audio::SAMPLE_RATE, 1, 16);
-        if (tts_stream_id < 0)
-        {
-            ESP_LOGE(TAG, "Failed to acquire mixer stream for TTS");
-        }
+        speech.set_keep_warm(true);
+        speech_available = true;
     }
 
-    // A speech failure must not prevent the clock UI from starting.
-    speech_available = flatsphere_sanotts_init(on_sano_samples, nullptr) == ESP_OK;
-    if (!speech_available)
-    {
-        ESP_LOGE(TAG, "Speech unavailable; continuing with clock UI");
-    }
     if (settings.system().boot_sound)
     {
         int greeting_index = esp_random() % GREETING_NUM;
@@ -535,8 +436,8 @@ static void setup()
             read_rtc_time(NULL);
             return TIME_ADJUSTMENT_INTERVAL; })
         .log_error(TAG, "rtc_sync_task.start()");
-    // init battery level
-    read_battery_level();
+    // init battery level (defer initial voice announcement if boot greeting is playing)
+    read_battery_level(!settings.system().boot_sound);
 
     halpp::init_power_management({
         .inactivity_timeout_ms = static_cast<uint32_t>(settings.system().dim_time_s) * 1000U,

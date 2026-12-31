@@ -132,7 +132,7 @@ dependencies:
       type: service
     version: 1.2.5
   espressif/gmf_audio:
-    component_hash: ad73ea38bbf0b17d7566844f4c4c7a51ac031f343d7b450e314ec309362f1aa8
+    component_hash: 50ec0db7a8399543f4b2eb70e048acedbdfa48b8f8e7380b3766f7ef5ddd3e05
     dependencies:
     - name: espressif/esp_asrc
       registry_url: https://components.espressif.com
@@ -157,7 +157,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com/
       type: service
-    version: 1.2.0
+    version: 1.2.1
   espressif/gmf_core:
     component_hash: 48dd90085949d061d3886ee5a3cf0b70c1f15ef14cba1113c9d2988749682af4
     dependencies: []
@@ -248,8 +248,20 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 9.6.0
+  sanotts:
+    component_hash: d8e64cf4efcc9ae8c5287d770700c07208873952e450f02b8ea242025d8eafaa
+    dependencies:
+    - name: idf
+      version: '>=5.5.0'
+    - git: https://github.com/tapted/espeak-ng.git
+      name: espeak_ng
+      version: esp-idf
+    source:
+      git: https://github.com/tapted/sanoTTS.git
+      path: .
+      type: git
+    version: 85e4a5981d378eb751ead02f6c4ac5ff81998d7e
 direct_dependencies:
-- espeak_ng
 - espressif/esp_audio_render
 - espressif/esp_io_expander_tca9554
 - espressif/esp_lcd_st77916
@@ -258,6 +270,7 @@ direct_dependencies:
 - espressif/usb_host_msc
 - idf
 - lvgl/lvgl
-manifest_hash: 69cb345655e47a39c2c52a5da0b70dd8835947cb19d45021a289a4da1620331a
+- sanotts
+manifest_hash: 3b10769007e834977b238a76164b8110adbb1ffd97f2d45213f274b7b79a00e2
 target: esp32s3
 version: 3.0.0
