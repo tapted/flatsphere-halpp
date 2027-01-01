@@ -1,6 +1,7 @@
 set(HALPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../deps/halpp/src")
 
 set(HALPP_SRCS
+    "${HALPP_DIR}/halpp/audio/audio_mixer_sink.cpp"
     "${HALPP_DIR}/halpp/audio/es8311.cpp"
     "${HALPP_DIR}/halpp/audio/i2s_master.cpp"
     "${HALPP_DIR}/halpp/audio/mixer.cpp"

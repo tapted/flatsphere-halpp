@@ -31,7 +31,8 @@ static constinit flatsphere::Settings settings;
 static constexpr Hal185C hal;
 static constinit flatsphere::SettingsUi settings_ui(settings, hal);
 static constinit halpp::gpio::DebouncedInput home_button{halpp::config::System::PIN_BOOT};
-static constinit halpp::MixerSpeechHandle speech{audio_system.mixer()};
+static constinit halpp::MixerAudioSink sink{audio_system.mixer()};
+static constinit halpp::SpeechHandle speech{sink};
 
 static void speak(const char* text)
 {
